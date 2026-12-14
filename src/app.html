@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handwriter</title>
+<link rel="stylesheet" href="../fonts.css"><!--FONTS-->
+<style>
+/* VOICE: quiet workshop tool, the handwriting is the star.
+   IDEA: a sheet of paper on a dark desk, written by a fine-liner.
+   PICTURE: the live handwritten page itself, large, zoomable.
+   COLOUR and TYPE: desk charcoal #2a2d33, paper white, ink navy #1d2b6b, one accent of ink blue; UI in system sans, title in the handwriting.
+   LAYOUT: controls column left, page right; stacks on narrow screens. */
+:root{color-scheme:light;--desk:#2a2d33;--panel:#f7f6f2;--ink:#1d2b6b;--line:#dedbd2;--txt:#1c1d21;--mut:#676a72}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--txt);background:var(--desk);display:grid;grid-template-columns:340px minmax(0,1fr);overflow:hidden}
+aside{background:var(--panel);overflow-y:auto;padding:18px 18px 28px;border-right:1px solid #000}
+h1{font:400 34px/1.05 "Handlee","Patrick Hand",cursive;color:var(--ink);margin:0 0 2px}
+.sub{color:var(--mut);margin:0 0 16px;font-size:13px}
+.drop{display:block;border:1.5px dashed #b9b4a6;border-radius:10px;padding:14px;text-align:center;cursor:pointer;background:#fff;margin-bottom:14px}
+.drop:hover,.drop.over{border-color:var(--ink);background:#eef0f8}
+.drop b{display:block;color:var(--ink);font-size:15px}
+.drop span{color:var(--mut);font-size:12px}
+input[type=file]{display:none}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:12px 0 6px}
+legend{font-weight:600;font-size:13px;padding:0 6px 0 0}
+label.row{display:grid;grid-template-columns:118px minmax(0,1fr) 46px;align-items:center;gap:8px;margin:7px 0;font-size:13px}
+label.row output{font-variant-numeric:tabular-nums;text-align:right;color:var(--mut);font-size:12px}
+label.chk{display:flex;gap:8px;align-items:center;margin:7px 0;font-size:13px}
+select,button{font:inherit;font-size:14px;border:1px solid #c9c5ba;border-radius:7px;background:#fff;padding:7px 9px;min-height:36px}
+select{width:100%}
+input[type=range]{width:100%;accent-color:var(--ink)}
+button{cursor:pointer}
+button.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #4a63d6;outline-offset:2px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.btns .wide{grid-column:1/-1}
+.sample{height:44px;margin:6px 0 2px;background:#fff;border:1px solid var(--line);border-radius:6px;display:block;width:100%}
+.inks{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.inks button{min-height:30px;padding:3px 9px;font-size:12px;display:flex;align-items:center;gap:6px}
+.inks button i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.inks button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.note{font-size:12px;color:var(--mut);margin:6px 0}
+.stats{font-size:12px;color:var(--mut);background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:12px;font-variant-numeric:tabular-nums}
+main{position:relative;overflow:auto;padding:24px}
+.bar{position:sticky;top:-24px;z-index:2;display:flex;gap:8px;align-items:center;margin:-24px -24px 18px;padding:10px 24px;background:rgba(42,45,51,.92);color:#d9dbe0;backdrop-filter:blur(4px)}
+.bar button{background:#3a3e46;color:#eee;border-color:#555;min-height:32px;padding:4px 10px;font-size:13px}
+.bar button[aria-pressed=true]{background:#eef0f8;color:#111}
+.bar .st{margin-left:auto;font-size:13px}
+.pages{display:flex;flex-direction:column;align-items:center;gap:26px}
+.pg{background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.45),0 1px 0 rgba(255,255,255,.1);position:relative}
+.pg canvas{display:block;width:100%;height:100%}
+.pg .n{position:absolute;left:0;top:-20px;color:#aab;font-size:12px}
+.empty{color:#c9ccd3;text-align:center;margin-top:12vh}
+.empty h2{font:400 40px/1.1 "Handlee",cursive;color:#fff;margin:0 0 10px}
+@media(max-width:820px){body{grid-template-columns:1fr;overflow:auto;height:auto}aside{border-right:0}main{min-height:80vh}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Handwriter</h1>
+  <p class="sub">PDF in, single-line pen handwriting out. Same page size, same layout, ready to plot or print.</p>
+  <label class="drop" id="drop"><b>Choose a PDF</b><span id="fname">or drop one anywhere</span><input type="file" id="pdfIn" accept="application/pdf,.pdf"></label>
+
+  <fieldset><legend>Handwriting</legend>
+    <select id="font" aria-label="Handwriting font"></select>
+    <canvas class="sample" id="sample" width="600" height="88"></canvas>
+    <label class="drop" style="padding:8px;margin:6px 0 0"><span>Use your own handwriting: load a .ttf/.otf made at calligraphr.com</span><input type="file" id="fontIn" accept=".ttf,.otf,.woff,.woff2"></label>
+    <label class="row">Size <input type="range" id="size" min="0.7" max="1.3" step="0.01" value="1"><output></output></label>
+    <label class="row">Messiness <input type="range" id="mess" min="0" max="2" step="0.05" value="1"><output></output></label>
+    <label class="row">Slant ° <input type="range" id="slant" min="-12" max="12" step="0.5" value="0"><output></output></label>
+    <label class="row">Max squeeze <input type="range" id="squeeze" min="0.6" max="1" step="0.01" value="0.8"><output></output></label>
+    <label class="chk"><input type="checkbox" id="stretch"> Stretch short lines to the original width</label>
+    <label class="chk"><input type="checkbox" id="bold" checked> Bold text: go over it twice</label>
+  </fieldset>
+
+  <fieldset><legend>Plotter realism (mm / °)</legend>
+    <label class="row">Margin jitter ± <input type="range" id="margin" min="0" max="1.5" step="0.05" value="0.35"><output></output></label>
+    <label class="row">Line-pitch drift ± <input type="range" id="pitch" min="0" max="0.6" step="0.01" value="0.15"><output></output></label>
+    <label class="row">Baseline tilt ± <input type="range" id="tilt" min="0" max="1.5" step="0.05" value="0.35"><output></output></label>
+    <label class="row">Micro-tremor ± <input type="range" id="tremor" min="0" max="0.12" step="0.005" value="0.04"><output></output></label>
+    <label class="row">Size variation ± <input type="range" id="sizeVar" min="0" max="0.15" step="0.01" value="0.06"><output></output></label>
+    <label class="row">Baseline waver mm <input type="range" id="waver" min="0" max="0.6" step="0.02" value="0.18"><output></output></label>
+    <label class="row">Slant drift ° <input type="range" id="slantVar" min="0" max="4" step="0.1" value="1.5"><output></output></label>
+    <label class="row">Writer habits <input type="range" id="habits" min="0" max="2" step="0.1" value="1"><output></output></label>
+    <label class="row">Pen pressure mm <input type="range" id="pressure" min="0" max="0.1" step="0.01" value="0.05"><output></output></label>
+    <p class="note">Only text is written. Table borders, boxes and underlines are left out of the SVG.</p>
+  </fieldset>
+
+  <fieldset><legend>Pen</legend>
+    <div class="inks" id="inks"></div>
+    <label class="row">Pen width <input type="range" id="pen" min="0.1" max="0.7" step="0.01" value="0.25"><output></output></label>
+    <label class="chk"><input type="checkbox" id="graphics"> Show original lines and boxes in preview, PNG and PDF</label>
+  </fieldset>
+
+  <div class="btns">
+    <button class="pri wide" id="dlSvg" disabled>Download SVG for plotter</button>
+    <button id="dlPdf" disabled>Download PDF</button>
+    <button id="dlPng" disabled>Download PNG</button>
+    <button class="wide" id="reshuffle" disabled>Reshuffle handwriting</button>
+  </div>
+  <div class="stats" id="stats">No document yet.</div>
+</aside>
+<main id="main">
+  <div class="bar"><button data-z="fit" aria-pressed="true">Fit</button><button data-z="1.5">150%</button><button data-z="2.5">250%</button><button data-z="4">400%</button><button id="cmp" aria-pressed="false">Show original</button><span class="st" id="status"></span></div>
+  <div class="pages" id="pages"><div class="empty"><h2>Drop a PDF to begin</h2><p>Every line keeps its place and width, so it fits on the same number of pages.</p></div></div>
+</main>
+
+<script src="../lib/pdf.worker.min.js"></script><!--LIB1-->
+<script src="../lib/pdf.min.js"></script><!--LIB2-->
+<script src="../lib/jspdf.umd.min.js"></script><!--LIB3-->
+<script src="engine.js"></script><!--ENGINE-->
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const FONTS = ['Handlee', 'Coming Soon', 'Patrick Hand', 'Architects Daughter', 'Indie Flower', 'Shadows Into Light Two', 'Gochi Hand', 'Schoolbell', 'Kalam', 'Neucha', 'Gaegu', 'Caveat', 'Nanum Pen Script', 'Reenie Beanie', 'Covered By Your Grace', 'Just Another Hand'];
+const INKS = [['Navy fine-liner', '#1d2b6b'], ['Black pen', '#16161c'], ['Blue ballpoint', '#2443b0'], ['Pencil', '#55575c']];
+const MM_PER_PT = 25.4 / 72;
+let doc = null, pages = [], fontObj = null, seed = 7, zoom = 'fit', compare = false, ink = INKS[0][1], job = 0;
+const fontCache = new Map();
+
+// ---------- settings ----------
+const IDS = ['size', 'mess', 'slant', 'squeeze', 'margin', 'pitch', 'tilt', 'tremor', 'sizeVar', 'waver', 'slantVar', 'habits', 'pressure', 'pen'];
+function settings() {
+  const P = {}; for (const id of IDS) P[id] = +$('#' + id).value;
+  P.stretch = $('#stretch').checked; P.bold = $('#bold').checked ? 'double' : 'none'; P.seed = seed; P.font = $('#font').value; P.graphics = $('#graphics').checked; P.ink = ink;
+  return P;
+}
+function save() { try { localStorage.setItem('handwriter', JSON.stringify(settings())); } catch {} }
+function restore() {
+  try {
+    const P = JSON.parse(localStorage.getItem('handwriter') || 'null'); if (!P) return;
+    for (const id of IDS) if (P[id] !== undefined) $('#' + id).value = P[id];
+    $('#stretch').checked = !!P.stretch; $('#bold').checked = P.bold !== 'none'; $('#graphics').checked = !!P.graphics;
+    if (P.seed) seed = P.seed; if (P.ink) ink = P.ink; if (P.font && FONTS.includes(P.font)) $('#font').value = P.font;
+  } catch {}
+}
+function showOutputs() { for (const id of IDS) { const el = $('#' + id); el.nextElementSibling.textContent = (+el.value).toFixed(el.step < 0.01 ? 3 : 2).replace(/\.?0+$/, '') || '0'; } }
+
+// ---------- fonts ----------
+async function getFont(name) {
+  if (!fontCache.has(name)) { await document.fonts.load(`40px "${name}"`, 'AaBb0123'); fontCache.set(name, new HW.HandFont(name)); }
+  return fontCache.get(name);
+}
+function drawSample() {
+  const c = $('#sample'), x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
+  const runs = [{ x: 3, y: 9.5, ang: 0, size: 6.2, w: 0, segs: [{ str: 'Mitochondria: food → ATP (6O₂)', bold: false, start: 0, w: 0 }] }];
+  const L = HW.layoutPage(runs, fontObj, Object.assign(settings(), { margin: 0, pitch: 0, tilt: 0.2, bold: 'none' }), 1);
+  HW.drawCanvas(x, { lines: L }, c.width / 100, { pen: 0.3, color: ink });
+}
+
+// ---------- PDF ----------
+const BOLD = HW.BOLD_RE, ITAL = HW.ITAL_RE;
+async function readPdf(buf) {
+  const d = await pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise;
+  const out = [];
+  for (let i = 1; i <= d.numPages; i++) {
+    const page = await d.getPage(i), vp = page.getViewport({ scale: MM_PER_PT });
+    await page.getOperatorList();
+    const tc = await page.getTextContent();
+    const items = [];
+    for (const it of tc.items) {
+      if (!('str' in it)) continue;
+      const t = pdfjsLib.Util.transform(vp.transform, it.transform);
+      let name = ''; try { name = page.commonObjs.get(it.fontName).name || ''; } catch {}
+      const vertical = tc.styles[it.fontName] && tc.styles[it.fontName].vertical;
+      items.push({ str: it.str, x: t[4], y: t[5], ang: Math.atan2(t[1], t[0]), size: Math.hypot(t[2], t[3]), w: (vertical ? it.height : it.width) * MM_PER_PT, bold: BOLD.test(name), italic: ITAL.test(name) });
+    }
+    out.push({ page, wmm: vp.width, hmm: vp.height, runs: HW.buildRuns(items), nItems: items.length });
+  }
+  return { d, pages: out };
+}
+// render page graphics with the text removed (for preview / PNG / PDF only)
+let hideText = false;
+{
+  const P = CanvasRenderingContext2D.prototype, f = P.fillText, s = P.strokeText;
+  P.fillText = function (...a) { if (hideText) return; return f.apply(this, a); };
+  P.strokeText = function (...a) { if (hideText) return; return s.apply(this, a); };
+}
+async function pageImage(pg, pxPerMm, withText) {
+  const vp = pg.page.getViewport({ scale: pxPerMm * MM_PER_PT });
+  const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  hideText = !withText;
+  try { await pg.page.render({ canvasContext: x, viewport: vp }).promise; } finally { hideText = false; }
+  return c;
+}
+
+// ---------- layout + draw ----------
+let aiData = null; // per page: chunk id -> model-written strokes (see ai/)
+function layoutAll(P) {
+  for (let i = 0; i < pages.length; i++) pages[i].lines = HW.layoutPage(pages[i].runs, fontObj, P, i + 1, aiData && aiData[i]);
+}
+async function drawAll() {
+  const my = ++job, P = settings(), main = $('#main');
+  const avail = main.clientWidth - 48;
+  for (const pg of pages) {
+    if (my !== job) return;
+    const cssW = zoom === 'fit' ? Math.min(avail, 1000) : pg.wmm * 3.78 * zoom; // 3.78 px/mm ≈ 96 dpi
+    const cssH = cssW * pg.hmm / pg.wmm, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const ppm = cssW / pg.wmm * dpr;
+    pg.el.style.width = cssW + 'px'; pg.el.style.height = cssH + 'px';
+    const c = pg.canvas; c.width = Math.round(cssW * dpr); c.height = Math.round(cssH * dpr);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    if (compare || P.graphics) {
+      const key = ppm.toFixed(2) + (compare ? 'T' : 'G');
+      if (pg.bgKey !== key) { pg.bg = await pageImage(pg, ppm, compare); pg.bgKey = key; }
+      if (my !== job) return;
+      x.globalAlpha = compare ? 0.35 : 1; x.drawImage(pg.bg, 0, 0, c.width, c.height); x.globalAlpha = 1;
+    }
+    HW.drawCanvas(x, pg, ppm, { pen: P.pen, color: P.ink, alpha: 0.95 });
+  }
+  showStats();
+}
+function showStats() {
+  if (!pages.length) return;
+  let st = { strokes: 0, drawMm: 0, travelMm: 0 }, chars = 0;
+  for (const pg of pages) { const s = HW.stats(pg); st.strokes += s.strokes; st.drawMm += s.drawMm; st.travelMm += s.travelMm; for (const r of pg.runs) for (const g of r.segs) chars += g.str.length; }
+  const mins = (st.drawMm / 25 + st.travelMm / 75 + st.strokes * 0.12) / 60; // rough AxiDraw-ish estimate
+  $('#stats').textContent = `${pages.length} page${pages.length > 1 ? 's' : ''} · ${chars.toLocaleString()} characters · ${st.strokes.toLocaleString()} pen strokes · ${(st.drawMm / 1000).toFixed(1)} m of ink · plot time roughly ${mins < 90 ? Math.round(mins) + ' min' : (mins / 60).toFixed(1) + ' h'} at 25 mm/s`;
+}
+let pend = 0;
+function refresh(relayout = true) {
+  save(); showOutputs();
+  clearTimeout(pend);
+  pend = setTimeout(async () => {
+    fontObj = await getFont($('#font').value);
+    drawSample();
+    if (!pages.length) return;
+    status('Writing…');
+    await new Promise(r => setTimeout(r, 10));
+    if (relayout) layoutAll(settings());
+    await drawAll();
+    status('');
+  }, 120);
+}
+function status(t) { $('#status').textContent = t; }
+
+async function openPdf(file) {
+  status('Reading PDF…'); $('#fname').textContent = file.name;
+  const buf = await file.arrayBuffer();
+  try { await loadBuffer(buf); } catch (e) { status('Could not read that PDF: ' + e.message); return; }
+  doc.name = file.name.replace(/\.pdf$/i, '');
+}
+async function loadBuffer(buf) {
+  const r = await readPdf(buf); doc = r.d; pages = r.pages;
+  const box = $('#pages'); box.textContent = '';
+  pages.forEach((pg, i) => {
+    const el = document.createElement('div'); el.className = 'pg';
+    const n = document.createElement('div'); n.className = 'n'; n.textContent = `Page ${i + 1}` + (pg.runs.length ? '' : ' · no text found (scanned?)');
+    const c = document.createElement('canvas'); el.append(n, c); box.append(el); pg.el = el; pg.canvas = c;
+  });
+  for (const b of ['#dlSvg', '#dlPdf', '#dlPng', '#reshuffle']) $(b).disabled = false;
+  doc.name = 'document';
+  refresh();
+}
+
+// ---------- export ----------
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function svgs() { const P = settings(); return HW.toSVG(pages, { color: P.ink, pen: P.pen }); }
+$('#dlSvg').onclick = () => { svgs().forEach((s, i) => download(new Blob([s], { type: 'image/svg+xml' }), `${doc.name}-handwritten${pages.length > 1 ? '-p' + (i + 1) : ''}.svg`)); };
+$('#dlPng').onclick = async () => {
+  status('Rendering PNG…'); const P = settings();
+  for (let i = 0; i < pages.length; i++) {
+    const pg = pages[i], ppm = 300 / 25.4;
+    const c = P.graphics ? await pageImage(pg, ppm, false) : Object.assign(document.createElement('canvas'), { width: Math.round(pg.wmm * ppm), height: Math.round(pg.hmm * ppm) });
+    const x = c.getContext('2d'); if (!P.graphics) { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
+    HW.drawCanvas(x, pg, ppm, { pen: P.pen, color: P.ink, alpha: 0.95 });
+    await new Promise(r => c.toBlob(b => { download(b, `${doc.name}-handwritten${pages.length > 1 ? '-p' + (i + 1) : ''}.png`); r(); }, 'image/png'));
+  }
+  status('');
+};
+$('#dlPdf').onclick = async () => {
+  status('Building PDF…'); const P = settings(); const { jsPDF } = window.jspdf; let pdf;
+  for (let i = 0; i < pages.length; i++) {
+    const pg = pages[i], o = pg.wmm > pg.hmm ? 'l' : 'p';
+    if (!pdf) pdf = new jsPDF({ unit: 'mm', format: [pg.wmm, pg.hmm], orientation: o, compress: true }); else pdf.addPage([pg.wmm, pg.hmm], o);
+    if (P.graphics) { const c = await pageImage(pg, 200 / 25.4, false); pdf.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, pg.wmm, pg.hmm); }
+    const rgb = P.ink.match(/\w\w/g).map(h => parseInt(h, 16));
+    pdf.setDrawColor(...rgb); pdf.setLineWidth(P.pen); pdf.setLineCap('round'); pdf.setLineJoin('round');
+    for (const l of pg.lines) for (const s of l.strokes.concat(l.bold)) {
+      pdf.moveTo(s[0][0], s[0][1]); for (let k = 1; k < s.length; k++) pdf.lineTo(s[k][0], s[k][1]); if (s.length === 1) pdf.lineTo(s[0][0] + 0.01, s[0][1]);
+      pdf.stroke();
+    }
+  }
+  download(pdf.output('blob'), `${doc.name}-handwritten.pdf`); status('');
+};
+$('#reshuffle').onclick = () => { seed = (seed * 48271 + 11) % 2147483647; refresh(); };
+
+// ---------- wiring ----------
+for (const f of FONTS) $('#font').add(new Option(f, f));
+INKS.forEach(([n, c]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<i style="background:${c}"></i>`; b.append(n); b.dataset.c = c;
+  b.onclick = () => { ink = c; markInk(); refresh(false); }; $('#inks').append(b);
+});
+function markInk() { for (const b of $('#inks').children) b.setAttribute('aria-pressed', String(b.dataset.c === ink)); }
+restore(); markInk(); showOutputs();
+for (const id of IDS) $('#' + id).addEventListener('input', () => refresh(id !== 'pen'));
+for (const id of ['stretch', 'bold', 'font']) $('#' + id).addEventListener('change', () => refresh());
+$('#graphics').addEventListener('change', () => refresh(false));
+$('#pdfIn').onchange = (e) => e.target.files[0] && openPdf(e.target.files[0]);
+$('#fontIn').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const name = 'Mine: ' + f.name.replace(/\.\w+$/, '');
+  try { const ff = new FontFace(name, await f.arrayBuffer()); await ff.load(); document.fonts.add(ff); } catch (err) { status('That font could not be loaded.'); return; }
+  fontCache.delete(name); FONTS.push(name); $('#font').add(new Option(name, name)); $('#font').value = name; refresh();
+};
+addEventListener('dragover', (e) => { e.preventDefault(); $('#drop').classList.add('over'); });
+addEventListener('dragleave', () => $('#drop').classList.remove('over'));
+addEventListener('drop', (e) => { e.preventDefault(); $('#drop').classList.remove('over'); const f = [...e.dataTransfer.files].find(f => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)); if (f) openPdf(f); });
+document.querySelectorAll('.bar [data-z]').forEach(b => b.onclick = () => { zoom = b.dataset.z === 'fit' ? 'fit' : +b.dataset.z; document.querySelectorAll('.bar [data-z]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); refresh(false); });
+$('#cmp').onclick = () => { compare = !compare; $('#cmp').setAttribute('aria-pressed', String(compare)); refresh(false); };
+addEventListener('resize', () => { if (zoom === 'fit') refresh(false); });
+refresh();
+
+// headless hook (used to batch-convert files): returns SVG strings
+window.HWApp = {
+  state() { return { pages, fontObj }; },
+  async aiChunks(b64) {
+    const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    fontObj = fontObj || await getFont($('#font').value);
+    await loadBuffer(u.buffer);
+    return pages.map(pg => HW.aiChunks(pg.runs));
+  },
+  async convertBase64(b64, opts = {}) {
+    aiData = opts.ai || null;
+    const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    if (opts.font) $('#font').value = opts.font; if (opts.seed) seed = opts.seed;
+    for (const k of IDS) if (opts[k] !== undefined) $('#' + k).value = opts[k];
+    fontObj = await getFont($('#font').value);
+    await loadBuffer(u.buffer); doc.name = opts.name || 'document';
+    layoutAll(settings()); await drawAll();
+    return { svgs: svgs(), stats: $('#stats').textContent };
+  }
+};
+}
+</script>
+</body>
+</html>
