@@ -2,7 +2,7 @@
 
 A beautiful web-based tool that converts PDF text into realistic handwritten style. Perfect for creating personalized documents, notes, and plots with a human touch.
 
-![Handwriter Interface](https://raw.githubusercontent.com/mattiasrupcar/handwriting-generator/main/screenshot.png)
+![Handwriter Interface](screenshot.png)
 
 ## Features
 
